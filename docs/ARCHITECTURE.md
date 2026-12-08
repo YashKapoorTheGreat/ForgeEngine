@@ -2,78 +2,93 @@
 
 ## 1. Overview
 
-**Forge** is a cross-platform C++20 game engine and standalone editor designed to ship 2D and 3D games across **Windows**, **Linux**, **macOS**, and **Android**.
+**Forge** is a cross-platform C++20 game engine and standalone editor designed to build 2D and 3D games targeting **Windows**, **Linux**, **macOS**, and **Android**.
 
 ### Core Design Principles
-- **Strict Modularity**: The runtime engine is composed of layered static/shared libraries (`forge_platform` → `forge_core` → `forge_rhi` → `forge_render` → `forge_physics` / `forge_audio` / `forge_net` → `forge_engine`). The standalone **Editor** (`forge_editor`) links `forge_engine` as a consumer; runtime targets **never** depend on editor code.
-- **RAII & Ownership**: Zero raw owning pointers (`new`/`delete` forbidden in engine/game code). Ownership is expressed via `std::unique_ptr`, `std::shared_ptr` (sparingly, for shared async assets), value types, and arena/pool handles (`Handle<T>` with generation counters).
-- **Data-Oriented Design**: ECS components are stored in contiguous archetype/sparse-set arrays. Hot loops (rendering, physics sync, particles, voxel meshing) operate on flat arrays.
-- **Cross-Platform First**: Every platform-specific API (Win32, X11/Wayland, Cocoa, Android NDK) is isolated behind `forge_platform`.
+- **Strict Modularity**: The runtime engine is composed of layered static libraries (`forge_platform` -> `forge_core` -> `forge_rhi` -> `forge_assets` -> `forge_render` / `forge_physics` / `forge_audio` / `forge_net` / `forge_gameplay` / `forge_scripting`). The standalone **Editor** (`forge_editor`) links the engine libraries as an isolated executable; standalone game binaries **never** link ImGui or editor code.
+- **RAII & Ownership**: Zero raw owning `new`/`delete` in engine or game code. Ownership is expressed via `std::unique_ptr`, `std::shared_ptr` (for cached assets), and value/span types.
+- **Data-Oriented ECS & Hot Loops**: Game objects are stored in `forge::ecs::Registry` (wrapping `EnTT`), while particle updates, fixed-step character motors, and chunk greedy meshing operate directly on contiguous vectors and arrays.
+- **Platform Isolation**: OS windowing, raw mouse/gamepad/touch input, VFS path resolution, shared library loading, and crash handlers live behind `forge_platform` (backed by SDL3 + platform APIs).
 
 ---
 
-## 2. Repository Layout
+## 2. Verified Repository Layout
 
 ```text
-GameEngine/
+ForgeEngine/
 ├── .github/
 │   └── workflows/
-│       ├── ci-desktop.yml          # Windows (MSVC/Clang), Linux (GCC/Clang + ASan/UBSan/TSan), macOS
-│       └── ci-android.yml          # Android NDK APK build + lint
+│       ├── ci-desktop.yml          # Windows MSVC, Linux GCC/Clang+ASan, macOS workflows
+│       └── ci-android.yml          # Android NDK arm64 CMake + APK verification
+├── android/                        # Gradle wrappers & native Android app modules
+│   ├── shared_sdl_java/            # SDL3 Java/GameActivity Android glue sources
+│   ├── peak_climber/               # Peak Climber Android project & assets
+│   ├── metro_dash/                 # Metro Dash Android project & assets
+│   ├── hollowveil/                 # Hollowveil Android project & assets
+│   ├── blockforge/                 # Blockforge Android project & assets
+│   └── apex_drop/                  # Apex Drop Android project & assets
+├── assets/
+│   └── fonts/                      # Shared runtime TTF fonts (Roboto-Medium.ttf)
 ├── cmake/
-│   ├── CompilerWarnings.cmake      # -Wall -Wextra -Werror / /W4 /WX
-│   ├── Sanitizers.cmake            # ASan, UBSan, TSan options
-│   └── PlatformConfig.cmake        # Platform detection & target properties
+│   ├── CompilerWarnings.cmake      # /W4 /WX (MSVC) and -Wall -Wextra -Wpedantic -Werror
+│   └── Sanitizers.cmake            # ASan, UBSan, TSan target options
 ├── docs/
-│   ├── ADR/                        # Architecture Decision Records
-│   │   ├── 0001-platform-layer-sdl3.md
-│   │   ├── 0002-package-manager-vcpkg.md
-│   │   ├── 0003-ecs-entt.md
-│   │   ├── 0004-shader-pipeline-glsl-spirv.md
-│   │   └── 0005-networking-enet.md
-│   ├── games/                      # Per-game design docs (created before each game starts)
-│   │   ├── 01-hill-climb.md
-│   │   ├── 02-subway-surfers.md
-│   │   ├── 03-hollow-knight.md
-│   │   ├── 04-minecraft-voxel.md
-│   │   └── 05-free-fire-br.md
+│   ├── ADR/                        # Architecture Decision Records (0001–0005)
+│   ├── evidence/                   # Screenshots, GIFs, CSV/MD profiles, visual diagnosis captures
+│   ├── games/                      # Per-game design docs (01_peak_climber.md .. 05_apex_drop.md)
 │   ├── ARCHITECTURE.md             # This document
-│   ├── CONTRIBUTING.md             # Build instructions, coding standards, PR checklist
-│   ├── PLAN.md                     # Milestone plan, exit criteria, performance budgets, risk register
-│   └── PROGRESS.md                 # Living status tracker (done / in progress / blocked / decisions)
-├── engine/
-│   ├── platform/                   # Window, input, FS, threads, dynamic libs, crash handler
-│   ├── core/                       # Math, logging, allocators, job system, ECS wrapper, serialization, events
-│   ├── rhi/                        # Render Hardware Interface (Vulkan, MoltenVK, GLES3)
-│   ├── render/                     # Forward+ PBR, shadows, skinning, 2D batcher, tilemap, UI, debug draw
-│   ├── assets/                     # Asset pipeline, async resource manager, glTF/PNG/OGG/WAV/TTF importers
-│   ├── physics/                    # Jolt (3D) and Box2D (2D) integration & ECS components
-│   ├── audio/                      # miniaudio 2D/3D spatial mixer & streaming
-│   ├── gameplay/                   # Animation, particles, navmesh/A*, input mapping, UI toolkit, save, l10n
-│   ├── scripting/                  # C++ hot-reload module loader + optional Lua bindings
-│   ├── net/                        # Client/server UDP replication, reliable channels, snapshot interpolation
-│   └── runtime/                    # Engine loop, GameApplication entry point, scene/prefab runtime
+│   ├── AUDIT.md                    # Honest REAL / PARTIAL / MISSING capability audit
+│   ├── BUILD_WINDOWS.md            # Windows MSVC/Clang build & troubleshooting guide
+│   ├── BUILD_LINUX.md              # Linux GCC/Clang/Sanitizer build & troubleshooting guide
+│   ├── BUILD_MACOS.md              # macOS MoltenVK build & troubleshooting guide
+│   ├── BUILD_ANDROID.md            # Android NDK + Gradle APK build & troubleshooting guide
+│   ├── CONTRIBUTING.md             # Contributor workflow summary
+│   ├── CONTROLS_AND_FEEL.md        # Shared input, camera & character feel specification
+│   ├── EDITOR_GUIDE.md             # Detailed manual for forge_editor
+│   ├── ENGINE_API.md               # Public API reference derived from engine/*/include/
+│   ├── PLAN.md                     # Phased engineering plan and exit gates
+│   ├── PROGRESS.md                 # Living build & milestone tracker
+│   └── VISUAL_DIAGNOSIS.md         # Debug view modes, root causes, and rendering fixes
 ├── editor/
-│   ├── src/                        # ImGui docking shell, panels, gizmos, PIE, undo/redo, exporter
-│   └── assets/                     # Editor icons, fonts, layouts
+│   ├── assets/                     # Editor layout, Roboto/Cousine fonts, showcase glTF/audio
+│   └── src/                        # Dear ImGui docking shell, gizmos, PIE, undo/redo, exporter
+├── engine/
+│   ├── platform/                   # SDL3 window, relative mouse/touch/gamepad input, FS, DLLs, crash handler
+│   ├── core/                       # GLM math (+Reversed-Z), linear allocator, EnTT ECS, JobSystem, spdlog, profiler
+│   ├── rhi/                        # IGpuDevice/ICommandList RHI + Vulkan 1.2 + VMA backend
+│   ├── assets/                     # MeshData/TextureData/Material, cgltf glTF 2.0, stb PNG/TTF, SceneSerializer
+│   ├── render/                     # Forward+ PBR, IBL, 3-cascade CSM, SSAO, Bloom, MSAA/FXAA, Sky, DebugView, 2D batch
+│   ├── physics/                    # Box2D v3 (2D rigid bodies/joints/chains) + JoltPhysics (3D bodies/char ctrl)
+│   ├── audio/                      # miniaudio multi-bus mixer, streaming music, 3D spatial audio, synth/WAV helpers
+│   ├── gameplay/                   # CharacterMotor, InputMapper, LookController, VirtualTouch, Cameras, Particles, Skinning, A*, Save, UI
+│   ├── net/                        # Non-blocking Winsock2/POSIX UDP host/client + 100 ms SnapshotBuffer
+│   └── scripting/                  # C++ hot-reload DLL host + Lua/sol2 engine
+├── examples/
+│   ├── hello_triangle/             # Minimal direct Vulkan+SDL3 spinning triangle sample
+│   ├── pbr_demo/                   # 5x5 Metallic/Roughness sphere grid + IBL + CSM demo
+│   └── sandbox_demo/               # Jolt crates, skinned character, 3D audio, particles, Lua sample
 ├── games/
-│   ├── 01_hill_climb/              # Game 5 in prompt (built 1st in Phase 5)
-│   ├── 02_subway_surfers/          # Game 3 in prompt (built 2nd)
-│   ├── 03_hollow_knight/           # Game 1 in prompt (built 3rd)
-│   ├── 04_voxel_sandbox/           # Game 2 in prompt (built 4th)
-│   └── 05_battle_royale/           # Game 4 in prompt (built 5th)
+│   ├── peak_climber/               # 2D Box2D physics hill-climb vehicle racer
+│   ├── metro_dash/                 # 3D 3-lane endless runner with skinned characters
+│   ├── hollowveil/                 # 2.5D Metroidvania action platformer + boss fight
+│   ├── blockforge/                 # 3D greedy-meshed voxel sandbox (rebuilt core)
+│   └── apex_drop/                  # 3D island battle royale + 15 AI bots + LAN UDP
+├── scripts/
+│   └── compile_shaders.py          # Compiles engine/render/shaders/*.vert|frag via glslc to CompiledShaders.hpp
 ├── tests/
-│   ├── unit/                       # Catch2 unit tests (core, math, ECS, serialization, assets, net)
-│   └── integration/                # Headless RHI/renderer golden-image comparison tests
-├── tools/
-│   └── shader_compiler/            # Offline SPIR-V + GLSL ES / MSL cross-compilation helper
-├── CMakeLists.txt
-├── CMakePresets.json               # Presets: windows-msvc, windows-clang, linux-gcc, linux-clang, macos, android-arm64
-├── vcpkg.json                      # vcpkg manifest for all third-party dependencies
-├── .clang-format
-├── .clang-tidy
-├── Doxyfile
-└── THIRD_PARTY.md                  # Full dependency & license audit
+│   ├── unit/                       # Catch2 unit tests (core, ECS, input, gameplay, editor, audio, physics, serialization)
+│   └── integration/                # Headless Vulkan PBR, particle, skinning & editor picking golden tests
+├── .clang-format                   # LLVM-based C++20 formatting rules
+├── .clang-tidy                     # Static analysis checks
+├── CHANGELOG.md                    # Release and milestone history
+├── CMakeLists.txt                  # Root CMake 3.25+ build configuration
+├── CMakePresets.json               # Presets: windows-msvc, windows-clang, linux-gcc, linux-clang-asan, macos, android-arm64
+├── CONTRIBUTING.md                 # Development setup, coding standards, PR & testing guide
+├── Doxyfile                        # Doxygen configuration for engine/ public headers
+├── LICENSE                         # MIT License
+├── README.md                       # Root overview, quick start, feature matrix, controls, benchmarks
+├── THIRD_PARTY.md                  # Dependency license table and asset provenance
+└── vcpkg.json                      # Deterministic vcpkg manifest
 ```
 
 ---
@@ -82,69 +97,44 @@ GameEngine/
 
 ### 3.1 Build System & Tooling
 - **Standard**: C++20 (`CMAKE_CXX_STANDARD 20`, extensions OFF).
-- **Build**: CMake 3.25+ with `CMakePresets.json` covering Windows (`cl` and `clang-cl`), Linux (`gcc`, `clang`), macOS (`AppleClang`), and Android (`NDK` toolchain, `arm64-v8a`).
-- **Dependencies**: `vcpkg` in manifest mode (`vcpkg.json`) for deterministic versions across all desktop/mobile targets.
-- **Static Analysis & Warnings**: `-Wall -Wextra -Wpedantic -Werror` (GCC/Clang) and `/W4 /WX` (MSVC). `.clang-format` (LLVM-based) and `.clang-tidy` enforced in CI.
-- **Sanitizers**: AddressSanitizer (ASan), UndefinedBehaviorSanitizer (UBSan), and ThreadSanitizer (TSan) presets for Linux/macOS CI.
+- **Build**: CMake 3.25+ with `CMakePresets.json` covering `windows-msvc`, `windows-clang`, `linux-gcc`, `linux-clang-asan`, `macos`, and `android-arm64`.
+- **Dependencies**: `vcpkg` in manifest mode (`vcpkg.json`) with optional features (`editor`, `scripting`, `physics3d`, `tests` disabled on Android toolchain builds where only core runtime + 2D physics are compiled).
+- **Warnings & Sanitizers**: `/W4 /WX` (MSVC) and `-Wall -Wextra -Wpedantic -Werror -Wshadow -Wconversion -Wsign-conversion` (GCC/Clang), plus optional `FORGE_ENABLE_ASAN`, `FORGE_ENABLE_UBSAN`, and `FORGE_ENABLE_TSAN`.
 
-### 3.2 Platform Abstraction Layer (`forge_platform`)
-- **Window & Input**: Backed by **SDL3** across Win32, X11+Wayland, Cocoa, and Android (`GameActivity` / `NativeActivity`), wrapped in `forge::platform::Window` and `forge::platform::InputState` (keyboard, mouse, gamepad, multi-touch).
-- **Filesystem**: Virtual file system (`forge::platform::VFS`) mounting read-only APK/bundle assets (`SDL_IOFromFile` / `AAssetManager`) and writable user save directories (`SDL_GetPrefPath`).
-- **Threading & Dynamic Loading**: `std::thread`/`std::jthread` wrappers with thread naming, affinity hints, and `SharedLibrary` (`LoadLibraryW` / `dlopen`) for C++ hot-reload.
-- **Crash Handling**: Unhandled exception / signal handler (`SetUnhandledExceptionFilter` on Windows, `sigaction` on POSIX) flushing logs and writing minidump/backtrace to disk.
+### 3.2 Platform Layer (`forge_platform`)
+- **Window & Input**: Backed by **SDL3** (`forge::platform::PlatformContext`, `Window`, `InputState`) providing resizable high-DPI Vulkan windows, raw unaccelerated mouse motion (`SetRelativeMouseMode`), SDL gamepad hot-plug/buttons/axes, and multi-touch pointer history (`TouchPoint`).
+- **Filesystem & Native Interop**: `FileSystem` path and file helpers, `DynamicLibrary` (`LoadLibraryW` / `dlopen`) for C++ hot-reload, and `InstallCrashHandler` (`SetUnhandledExceptionFilter` / POSIX signal handler).
 
 ### 3.3 Core Systems (`forge_core`)
-- **Math**: `glm` (headers only) wrapped with Forge conventions (right-handed Y-up, meters, radians, explicit `Vec2`/`Vec3`/`Vec4`/`Mat4`/`Quat`/`AABB`/`Frustum`).
-- **Memory Allocators**:
-  - `LinearAllocator` / `FrameAllocator` (per-frame scratch, reset each tick).
-  - `PoolAllocator` (fixed-size blocks for components/particles).
-  - Global tracking allocator in debug/profile builds to detect leaks and enforce budgets.
-- **Job System**: Lock-free/work-stealing thread pool (`N - 1` worker threads) supporting task dependencies (`JobHandle`) and parallel-for (`ParallelFor(count, batchSize, fn)`).
-- **ECS**: `EnTT` wrapped behind `forge::ecs::Registry` with typed component registration, reflection metadata for serialization/editor inspection, and system scheduling phases (`PreUpdate`, `FixedUpdate`, `Update`, `PostUpdate`, `Render`).
-- **Logging & Profiling**: `spdlog` with rotating file sink + console sink + in-editor log buffer. Lightweight scoped profiler (`FORGE_PROFILE_SCOPE`) emitting Chrome Trace JSON and frame-time ring buffers for the editor profiler panel.
-- **Serialization**: Versioned binary & JSON (`nlohmann::json`) archives for scenes, prefabs, and save files, with schema migration hooks.
+- **Math**: `glm` (`GLM_FORCE_DEPTH_ZERO_ONE`, right-handed Y-up) plus `PerspectiveReversedZ`, `AABB`, `Ray`, and `Transform`.
+- **Memory & Concurrency**: `LinearAllocator` scratch arena and multi-threaded work-stealing `JobSystem` (`ParallelFor`, future-returning `Submit`).
+- **ECS, Logging & Profiling**: `forge::ecs::Registry` wrapping `EnTT`, `spdlog` console/file/buffered UI sinks (`Log`), and lightweight frame timing (`FrameTimer`, scoped timers).
 
 ### 3.4 RHI & Renderer (`forge_rhi`, `forge_render`)
-- **RHI Abstraction (`forge_rhi`)**:
-  - Core objects: `IGpuDevice`, `ISwapchain`, `ICommandList`, `IBuffer`, `ITexture`, `ISampler`, `IPipeline`, `IRenderPass`, `IFence`.
-  - **Vulkan 1.3 Backend** (primary): Windows, Linux, Android (API 26+), and macOS (via **MoltenVK**). Uses dynamic rendering (`VK_KHR_dynamic_rendering`) and `VMA` (Vulkan Memory Allocator).
-  - **OpenGL ES 3.0+ Backend** (fallback): Android devices without Vulkan 1.1+ support, and headless/software-rasterized CI testing (Mesa/ANGLE/SwiftShader).
-  - **Future Native Metal Backend**: Planned post-MoltenVK if macOS performance/features require direct `MTLDevice` access; RHI interfaces do not leak Vulkan types.
-- **Renderer (`forge_render`)**:
-  - **3D Pipeline**: Forward+ (clustered/tiled light culling for directional + point + spot lights), PBR metallic-roughness BRDF, Cascaded Shadow Maps (CSM), GPU skeletal skinning, hardware instancing.
-  - **Post-Processing**: HDR bloom, ACES Filmic tone mapping, FXAA, gamma correction.
-  - **2D Pipeline**: Dynamic sprite batcher (sorted by texture/layer/blend), tilemap chunk renderer, SDF/bitmap text renderer, 9-slice UI renderer.
-  - **Debug Draw**: Line/box/sphere/frustum/navmesh wireframe overlay.
+- **RHI Abstraction (`forge_rhi`)**: Abstract interfaces (`IGpuDevice`, `ISwapchain`, `ICommandList`, `IBuffer`, `ITexture`, `IPipeline`) implemented by **`VulkanDevice`** (`Vulkan 1.2` + `VMA` + `volk`), supporting MSAA resolve targets, cubemaps, `Texture2DArray`, mip generation, up to `16x` anisotropic filtering, `magNearest` pixel-art sampling, SSBOs, push constants, and 1-pixel entity ID readback. *(Note: `BackendType::OpenGLES3` exists only as an enum placeholder; all rendering currently runs through Vulkan.)*
+- **3D/2D Renderer (`forge_render`)**:
+  - **3D PBR**: Metallic/roughness Cook-Torrance BRDF (GGX/Smith/Fresnel), IBL environment/irradiance/prefilter cubemaps + BRDF LUT, 2048x2048 2x2 shadow atlas (3-cascade CSM + spot shadow, 9-tap PCF), up to 16 Forward+ point lights, procedural atmospheric sky (`sky.frag`) with sun/moon/stars/clouds, Reversed-Z `[0..1]`, and GPU skeletal skinning SSBO.
+  - **Passes & Post-Processing**: 4x MSAA + alpha-to-coverage foliage pass (`pbr_cutout`), back-to-front sorted translucent pass (`AlphaBlend`), SSAO, HDR bloom, ACES Filmic tonemapping, edge-directed FXAA + CAS sharpening, configurable gamma/brightness, and `DebugViewMode` inspection modes (gated off unless explicitly enabled by editor/debug tools).
+  - **2D UI & Sprites**: Batched `SpriteBatch2D` with `DrawQuad`, `DrawQuadRotated`, `DrawCircle`, `DrawRing`, `DrawLine`, `DrawRectOutline`, TTF bitmap text rendering (`DrawText`), and `BGRA8_SRGB` UI color normalization.
 
 ### 3.5 Asset Pipeline (`forge_assets`)
-- **Importers**: `cgltf` (glTF 2.0 meshes, materials, skeletons, animations), `stb_image` (PNG/JPG/TGA), `miniaudio` decoders (WAV/OGG/MP3/FLAC), `stb_truetype` (TTF font atlases).
-- **Async Resource Manager**: Generation-counted `AssetHandle<T>`, background loading on `forge_core` job system, fallback placeholder assets while streaming, hot-reload file watcher in dev builds.
-- **Cooked Assets**: `.fmesh`, `.ftex`, `.fanim`, `.fscene` versioned binary formats for fast mobile loading.
+- **Importers & Formats**: `cgltf` (glTF 2.0 meshes/materials/skeletons/clips), `stb_image` / `stb_image_write` (PNG load/save), `stb_truetype` (TTF rasterization), cooked `.fmesh` / `.ftex`, procedural PBR presets and tile generators (`GeneratePaddedTileUv`), and `SceneSerializer` v2 JSON scenes with parent/child hierarchy.
 
 ### 3.6 Physics (`forge_physics`)
-- **3D Physics**: **JoltPhysics** (bodies, colliders, character virtual controller, raycasts/shapecasts, triggers).
-- **2D Physics**: **Box2D** (v3) (rigid bodies, box/circle/capsule/chain shapes, wheel/revolute joints for Hill Climb, sensors).
-- **ECS Sync**: Fixed-timestep accumulator (`FixedUpdate` at 60 Hz) synchronizing `Transform` ↔ physics bodies.
+- **2D Physics**: **Box2D** (v3) `PhysicsWorld2D` (`CreateTerrainChain`, `CreateWheelJoint`, `CreateWeldJoint`, rigid bodies, sensors, 2D raycasts).
+- **3D Physics**: **JoltPhysics** `PhysicsWorld3D` (3D rigid bodies, box/sphere colliders, raycasts, and `CharacterController3DComponent`).
 
 ### 3.7 Audio (`forge_audio`)
-- **miniaudio**: Multi-bus mixer (`Master`, `Music`, `SFX`, `UI`), 2D/3D spatialization (listener attached to camera/player, distance attenuation, Doppler), OGG/WAV streaming.
+- **miniaudio**: `AudioEngine` multi-bus mixer (`Master`, `Music`, `SFX`, `UI`), OGG/WAV decoding, looping background music, 3D spatialized sound attenuation + Doppler, offline PCM readback for tests, procedural WAV generation/saving, and waveform preview extraction.
 
 ### 3.8 Gameplay Systems (`forge_gameplay`)
-- **Animation**: 3D skeletal clip blending & state machine; 2D sprite sheet frame/state animator.
-- **Particles**: Pooled CPU-simulated / instanced-rendered 2D & 3D particle emitters.
-- **Pathfinding**: Grid A* (2D) and **Recast/Detour** navmesh (3D bots for Game 4).
-- **UI Toolkit**: Anchor/layout-based UI canvas for menus, HUDs, virtual touch joysticks/buttons, sliders, and localization string keys.
-- **Input Mapping**: Action/Axis map supporting keyboard, mouse, gamepad, and touch gestures (tap, swipe, virtual stick).
-- **Save & Localization**: Versioned JSON/binary save slots; UTF-8 CSV/JSON string tables with runtime language switching.
+- **Shared Controls, Cameras & Motor**: `InputMapper`, `LookController`, `VirtualTouchController`, `InputBuffer`, `FixedTimestepLoop`, `CharacterMotor` (acceleration, air control, coyote time, jump buffer, step-up, slope slide), `FirstPersonCamera`, `ThirdPersonCamera` (wall collision probe + shoulder swap + aim-zoom), `RunnerCamera`, `GameSettings`, and `UiToolkit::DrawSettingsMenu`.
+- **Simulation & UI**: GPU `AnimationSystem`, `ParticleSystem` (100k+ particles @ 60 FPS with 6 presets, trails, sub-emitters, ground collision), 2D A* `GridPathfinder` (3D Recast/Detour navmesh not yet integrated), `SaveSystem` JSON slots, and `Localization` string tables.
 
-### 3.9 Scripting (`forge_scripting`)
-- **C++ Hot-Reload**: Game projects compile to a shared library (`game_module.dll` / `.so` / `.dylib`). Editor/runtime watches file timestamp, serializes scene state, unloads old DLL, loads new DLL, and restores state.
-- **Lua (Optional)**: `Lua 5.4` + `sol2` bindings for rapid gameplay prototyping/config scripting.
+### 3.9 Scripting (`forge_scripting`) & Networking (`forge_net`)
+- **Scripting**: `HotReloadHost` (`IGameModule` DLL/SO reload via file timestamp watcher) and `LuaScriptEngine` (`Lua` + `sol2`).
+- **Networking**: `forge::net::LanSession` implemented directly over cross-platform non-blocking UDP sockets (`Winsock2` on Windows, `POSIX` sockets on Linux/macOS/Android) using binary `NetWorldPacket` / `ClientInputPacket` messages and a `100 ms` `SnapshotBuffer` interpolation queue (`ENet` from `ADR-0005` is not linked).
 
-### 3.10 Networking (`forge_net`)
-- **Transport**: **ENet** (UDP with reliable sequenced, reliable unsequenced, and unreliable channels).
-- **Replication**: Authoritative server tick (20–30 Hz), client input commands, entity snapshot delta-compression, snapshot interpolation buffer, and client-side prediction/reconciliation for player movement (used in Game 4).
-
-### 3.11 Editor (`forge_editor`)
-- Standalone executable (`forge-editor`) using **Dear ImGui** (docking branch) + **ImGuizmo** rendered via `forge_rhi`.
-- **Panels**: Scene Hierarchy, Component Inspector, Asset Browser, 2D/3D Viewport (with translate/rotate/scale gizmos), Play-In-Editor (PIE), Undo/Redo command history, Prefab Editor, Tilemap Editor, Frame Profiler, and One-Click Target Exporter (Windows/Linux/macOS/Android APK).
+### 3.10 Standalone Editor (`forge_editor`)
+- Standalone executable (`forge_editor`) using **Dear ImGui** (docking) + **ImGuizmo** rendered via `ImGuiRhiRenderer`.
+- Provides Scene Hierarchy (create, duplicate, rename, drag-drop reparenting, delete), Component Inspector (transform, PBR materials, lights, cameras, particle presets, audio preview, skinned animator toggle, Save As Prefab), 3D Viewport (camera fly/orbit/pan/focus, GPU ID picking, orange outline, translate/rotate/scale gizmos), Play-In-Editor (Play/Pause/Stop with full state snapshot restore), Asset Browser (drag-drop instantiation), Console (`spdlog` ring buffer), Audio Mixer, Tilemap Editor, Frame Profiler, Undo/Redo (`UndoStack`), and Target Exporter (staging scene JSON + platform build scripts/manifest).

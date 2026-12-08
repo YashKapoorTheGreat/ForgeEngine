@@ -15,7 +15,7 @@ Legend:
 | Feature | Status | Evidence & Honest Notes |
 |---|---|---|
 | C++20 CMake + Presets (`windows-msvc`, `linux-*`, `macos`, `android-arm64`) | **PARTIAL** | `windows-msvc` builds and passes 47/47 tests locally; `android-arm64` NDK cross-compiles all engine runtime libs + all 5 game `.so` libraries with `-Werror` and packages 5 debug APKs via Gradle 8.12. `linux-gcc`, `linux-clang-asan`, and `macos` presets are configured, not yet executed on non-Windows OSes. |
-| `vcpkg` manifest + `THIRD_PARTY.md` | **REAL** | `vcpkg.json` installs all 16 dependencies deterministically; `THIRD_PARTY.md` updated with Roboto/Cousine Apache-2.0 fonts. |
+| `vcpkg` manifest + `THIRD_PARTY.md` | **REAL** | `vcpkg.json` declares 12 core + 6 feature-gated dependencies cleanly; `THIRD_PARTY.md` accurately separates active `vcpkg` libraries from unlinked/planned ones (`glad`/GLES3, `Recast/Detour`, `ENet`). |
 | Strict compiler warnings (`/W4 /WX`, `-Wall -Wextra -Werror`) | **REAL** | Enforced on every engine, editor, demo, and test target. |
 | `forge_platform` (SDL3 window, KB/mouse/touch, FS, DLL loader, crash handler) | **REAL** | Verified on Windows across `forge_hello_triangle`, `forge_pbr_demo`, `forge_sandbox_demo`, `forge_editor`, and unit tests. *(Android/macOS/Linux execution remains PARTIAL.)* |
 | `forge_core` (`GLM_FORCE_DEPTH_ZERO_TO_ONE`, `spdlog` console ring sink, `LinearAllocator`, `JobSystem`, `EnTT`) | **REAL** | Unit tests #1, #5, #9, #10, #11 pass; `JobSystem` runs 11 workers and powers 110k particle updates in < 16.6 ms. |
