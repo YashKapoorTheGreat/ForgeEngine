@@ -1,0 +1,9 @@
+PROJECT_NAME           = "Forge Engine"
+PROJECT_NUMBER         = "0.1.0"
+OUTPUT_DIRECTORY       = docs/doxygen
+INPUT                  = engine
+RECURSIVE              = YES
+GENERATE_HTML          = YES
+GENERATE_LATEX         = NO
+WARN_IF_UNDOCUMENTED   = YES
+QUIET                  = YES

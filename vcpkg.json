@@ -1,0 +1,61 @@
+{
+  "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
+  "name": "forge-engine",
+  "version-semver": "0.1.0",
+  "description": "Forge cross-platform C++20 game engine and editor",
+  "dependencies": [
+    {
+      "name": "sdl3",
+      "features": ["vulkan"]
+    },
+    "vulkan-headers",
+    "vulkan-memory-allocator",
+    "volk",
+    "glm",
+    "entt",
+    "spdlog",
+    "nlohmann-json",
+    "cgltf",
+    "stb",
+    "box2d",
+    "miniaudio"
+  ],
+  "default-features": [
+    "editor",
+    "scripting",
+    "physics3d",
+    "tests"
+  ],
+  "features": {
+    "editor": {
+      "description": "Forge desktop ImGui editor UI",
+      "dependencies": [
+        {
+          "name": "imgui",
+          "features": ["docking-experimental", "sdl3-binding"]
+        },
+        "imguizmo"
+      ]
+    },
+    "scripting": {
+      "description": "Lua scripting host",
+      "dependencies": [
+        "lua",
+        "sol2"
+      ]
+    },
+    "physics3d": {
+      "description": "Jolt 3D rigid body physics",
+      "dependencies": [
+        "joltphysics"
+      ]
+    },
+    "tests": {
+      "description": "Catch2 automated test suite",
+      "dependencies": [
+        "catch2"
+      ]
+    }
+  },
+  "builtin-baseline": "0e54c56a29db185d784a3afeb864b8ca822c1866"
+}

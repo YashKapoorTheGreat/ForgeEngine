@@ -1,0 +1,17 @@
+build/
+out/
+vcpkg_installed/
+saves/
+imgui.ini
+.vs/
+.vscode/
+*.log
+*.dmp
+*.pdb
+*.ilk
+docs/doxygen/
+android/.gradle/
+android/local.properties
+android/**/build/
+android/**/src/main/jniLibs/
+android/**/src/main/assets/

@@ -1,0 +1,6 @@
+rootProject.name = "ForgeAndroidGames"
+include ':peak_climber'
+include ':metro_dash'
+include ':hollowveil'
+include ':blockforge'
+include ':apex_drop'

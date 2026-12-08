@@ -1,0 +1,70 @@
+plugins {
+    id 'com.android.application'
+}
+
+def repoRoot = rootProject.projectDir.parentFile
+def androidBuildDir = new File(repoRoot, "build/android-arm64")
+def ndkDirPath = System.getenv("ANDROID_NDK_HOME") ?: new File(android.sdkDirectory, "ndk/28.2.13676358").absolutePath
+
+android {
+    namespace = "org.forgeengine.hollowveil"
+    compileSdk = 35
+    ndkVersion = "28.2.13676358"
+
+    defaultConfig {
+        applicationId = "org.forgeengine.hollowveil"
+        minSdk = 28
+        targetSdk = 35
+        versionCode = 1
+        versionName = "1.0.0"
+        ndk {
+            abiFilters 'arm64-v8a'
+        }
+    }
+
+    sourceSets {
+        main {
+            java.srcDirs = ['src/main/java', '../shared_sdl_java']
+            jniLibs.srcDirs = ['src/main/jniLibs']
+            assets.srcDirs = ['src/main/assets']
+        }
+    }
+
+    buildTypes {
+        debug { minifyEnabled false }
+        release { minifyEnabled false }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    lint {
+        abortOnError = false
+    }
+}
+
+def syncNativeAndAssets = tasks.register('syncNativeAndAssets') {
+    doLast {
+        def gameSo = new File(androidBuildDir, "games/hollowveil/libhollowveil.so")
+        if (!gameSo.exists()) {
+            throw new GradleException("Missing native binary: ${gameSo}. Run cmake --build --preset android-arm64 first.")
+        }
+        def jniOut = file("src/main/jniLibs/arm64-v8a")
+        jniOut.mkdirs()
+        copy { from gameSo; into jniOut }
+        def prebuiltBase = new File(ndkDirPath, "toolchains/llvm/prebuilt")
+        def hostDir = prebuiltBase.listFiles()?.find { it.isDirectory() }
+        if (hostDir == null) {
+            throw new GradleException("Could not locate NDK LLVM prebuilt directory under ${prebuiltBase}")
+        }
+        def libcpp = new File(hostDir, "sysroot/usr/lib/aarch64-linux-android/libc++_shared.so")
+        copy { from libcpp; into jniOut }
+        def assetsFontsOut = file("src/main/assets/fonts")
+        assetsFontsOut.mkdirs()
+        copy { from new File(repoRoot, "assets/fonts/Roboto-Medium.ttf"); into assetsFontsOut }
+    }
+}
+
+preBuild.dependsOn(syncNativeAndAssets)
