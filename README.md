@@ -704,4 +704,15 @@ All five games included in this repository (**Peak Climber**, **Metro Dash**, **
 
 ### Verification Log
 
-- **Environment Verification Record**: *(Pending clean-clone verification check to be executed and recorded right below.)*
+- **Clean-Clone Windows Verification (`2026-12-08`)**:
+  - **Source Tested**: Clean local `git clone` of commit `8072e37` into `%TEMP%\ForgeCleanVerify`.
+  - **Environment**: Microsoft Windows 11 Home (`10.0.26200`), Visual Studio 2026 (`MSVC 14.51.36231` / `19.51.36248` x64), CMake `4.3.1-msvc1`, Ninja `1.13.2`, Visual Studio bundled `vcpkg` (`22` manifest/transitive packages restored), 12th Gen Intel Core i5-12450H, 23.7 GB RAM, Intel UHD Graphics (`GPU0`) / NVIDIA GeForce RTX 3050 Laptop GPU (`GPU1`).
+  - **Verified Commands & Results**:
+    - `cmake --preset windows-msvc` -> OK (`vcpkg` restored 22 packages)
+    - `cmake --build --preset windows-msvc` -> OK (zero warnings under `/W4 /WX`)
+    - `ctest --preset windows-msvc --output-on-failure` -> **100% tests passed, 0 tests failed out of 47** (`18.79 s`)
+    - `forge_editor.exe --frames 10` and all 5 game executables (`--frames 10`) -> Exited cleanly (`0`)
+    - Section 10 `my_forge_game` (`CMakeLists.txt` + `src/main.cpp`) -> Compiled and linked cleanly (`my_forge_game.exe`) under `/W4 /WX`
+- **Android Cross-Compile Verification (`2026-12-08`)**:
+  - `cmake --preset android-arm64`, `cmake --build --preset android-arm64`, and Gradle `8.12` `:blockforge:assembleDebug` built `android/blockforge/build/outputs/apk/debug/blockforge-debug.apk` (`11,487,241` bytes), alongside previously assembled APKs for the other 4 games. **On-device Android runtime launch is UNVERIFIED.**
+- **Linux & macOS Verification**: **UNVERIFIED LOCALLY** (configured only in `.github/workflows/ci-desktop.yml`).
